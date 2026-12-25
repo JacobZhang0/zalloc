@@ -1,0 +1,14 @@
+# Build artifacts
+*.o
+*.a
+*.so
+*.dylib
+*.dSYM/
+build/
+
+# macOS
+.DS_Store
+
+# Executables
+tests/test_allocator
+benchmarks/benchmark
