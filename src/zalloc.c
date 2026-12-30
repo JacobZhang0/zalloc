@@ -1,6 +1,10 @@
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
 #include <sys/mman.h>
 #include <stdio.h>
 #include "../include/zalloc.h"
+#include <stdbool.h>
 
 typedef struct BlockHeader {
     size_t size;
@@ -10,18 +14,19 @@ typedef struct BlockHeader {
 static void *arena_start = NULL;
 static size_t arena_size = 0;
 static BlockHeader *freelist = NULL;
+static size_t align_size(size_t size);
+static bool min_valid_block_size(size_t valid_size);
+static BlockHeader **find_first_fit(size_t size);
+static void split_block(BlockHeader **link, size_t size);
 
 void *arena_init(size_t size)
 {
     if (arena_start != NULL) {
         return NULL;
     }
-    size_t valid_size = size;
-    if (valid_size < sizeof(BlockHeader)) {
+    size_t valid_size = align_size(size);
+    if (valid_size == 0 || !min_valid_block_size(valid_size)) {
         return NULL;
-    }
-    if (valid_size % 16 != 0) {
-        valid_size = valid_size - (valid_size % 16);
     }
     void *arena = mmap(NULL, valid_size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
     if (arena == MAP_FAILED) {
@@ -49,4 +54,64 @@ void arena_destroy(void)
         arena_size = 0;
         freelist = NULL;
     }
+}
+
+static size_t align_size(size_t size)
+{
+    if (size == 0) {
+        return 0;
+    }
+
+    size_t remainder = size % 16;
+    if (remainder != 0) {
+        size_t padding = 16 - remainder;
+        if (size > SIZE_MAX - padding) {
+            return 0;
+        }
+
+        size += padding;
+    }
+    return size;
+}
+
+static bool min_valid_block_size(size_t size)
+{
+    return size >= sizeof(BlockHeader);
+}
+
+static bool min_splittable_block_size(size_t size)
+{
+    return size >= sizeof(BlockHeader) + 16;
+}
+
+static BlockHeader **find_first_fit(size_t size)
+{
+    BlockHeader **link = &freelist;
+    while (*link != NULL) {
+        if ((*link)->size >= size) {
+            return link;
+        }
+        link = &(*link)->next;
+    }
+    return NULL;
+}
+
+static void split_block(BlockHeader **link, size_t size)
+{
+
+    BlockHeader *block = *link;
+
+    size_t original_size = block->size;
+    size_t new_size = original_size - size;
+
+    if (!min_splittable_block_size(new_size)) {
+        return;
+    }
+
+    BlockHeader *new_block = (BlockHeader *)((char*) block + size);
+    new_block->size = new_size;
+    new_block->next = block->next;
+
+    *link = new_block;
+    block->size = size;
 }
