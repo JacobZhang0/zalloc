@@ -14,10 +14,11 @@ typedef struct BlockHeader {
 static void *arena_start = NULL;
 static size_t arena_size = 0;
 static BlockHeader *freelist = NULL;
+
 static size_t align_size(size_t size);
 static bool min_valid_block_size(size_t valid_size);
 static BlockHeader **find_first_fit(size_t size);
-static void split_block(BlockHeader **link, size_t size);
+static bool split_block(BlockHeader **link, size_t size);
 
 void *arena_init(size_t size)
 {
@@ -56,6 +57,7 @@ void arena_destroy(void)
     }
 }
 
+// Makes this a multiple of 16 bytes
 static size_t align_size(size_t size)
 {
     if (size == 0) {
@@ -91,12 +93,12 @@ static BlockHeader **find_first_fit(size_t size)
         if ((*link)->size >= size) {
             return link;
         }
-        link = &(*link)->next;
+        link = &(*link)->next; // address of the next pointer
     }
     return NULL;
 }
 
-static void split_block(BlockHeader **link, size_t size)
+static bool split_block(BlockHeader **link, size_t size)
 {
 
     BlockHeader *block = *link;
@@ -105,13 +107,37 @@ static void split_block(BlockHeader **link, size_t size)
     size_t new_size = original_size - size;
 
     if (!min_splittable_block_size(new_size)) {
-        return;
+        return false;
     }
 
     BlockHeader *new_block = (BlockHeader *)((char*) block + size);
     new_block->size = new_size;
-    new_block->next = block->next;
+    new_block->next = block->next; // store next block (untouched)
 
-    *link = new_block;
+    *link = new_block; // replace block with new split block
     block->size = size;
+    return true;
+}
+
+void *my_malloc(size_t size)
+{
+    if (size == 0) {
+        return NULL;
+    }
+    if (arena_start == NULL) {
+        return NULL;
+    }
+    size_t valid_size = align_size(size) + sizeof(BlockHeader);
+    if (valid_size < size || valid_size == sizeof(BlockHeader)) {
+        return NULL;
+    }
+    BlockHeader **link = find_first_fit(valid_size);
+    if (link == NULL) {
+        return NULL;
+    }
+    BlockHeader *block = *link;
+    if (split_block(link, valid_size) == false) {
+        *link = block->next;
+    }
+    return (char*)block + sizeof(BlockHeader);
 }
