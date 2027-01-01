@@ -67,7 +67,7 @@ static size_t align_size(size_t size)
     size_t remainder = size % 16;
     if (remainder != 0) {
         size_t padding = 16 - remainder;
-        if (size > SIZE_MAX - padding) {
+        if (size > SIZE_MAX - padding) { // Avoid overflow
             return 0;
         }
 
@@ -140,4 +140,15 @@ void *my_malloc(size_t size)
         *link = block->next;
     }
     return (char*)block + sizeof(BlockHeader);
+}
+
+void my_free(void *ptr) 
+{
+    if (ptr == NULL) {
+        return;
+    }
+    BlockHeader *block = (BlockHeader*) ((char*) ptr - sizeof(BlockHeader));
+    block->next = freelist;
+    freelist = block;
+    
 }
