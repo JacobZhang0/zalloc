@@ -148,7 +148,28 @@ void my_free(void *ptr)
         return;
     }
     BlockHeader *block = (BlockHeader*) ((char*) ptr - sizeof(BlockHeader));
-    block->next = freelist;
-    freelist = block;
-    
+
+    BlockHeader **link = &freelist;
+    BlockHeader *prev = NULL;
+
+    // sort our freelist and (uintptr_t) for portability reasons
+    while (*link != NULL && (uintptr_t)block > (uintptr_t)*link) {
+        prev = *link;
+        link = &(*link)->next;
+    }
+    block->next = *link;
+    *link = block;
+
+    // check is merging is possible and do it
+    if (block->next != NULL && (char*) block + block->size == (char*) block->next) {
+        block->size += block->next->size;
+        block->next = block->next->next;
+    }
+
+    // check merge for previous
+    if (prev != NULL && (char*) prev + prev->size == (char*) *link) {
+        prev->size += (*link)->size;
+        prev->next = (*link)->next;
+    }
+
 }
